@@ -1,0 +1,501 @@
+<!DOCTYPE html> 
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Blockbank</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- Ethers.js UMD -->
+  <script src="https://cdn.ethers.io/lib/ethers-5.2.umd.min.js"></script>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- CountUp.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/countup.js/2.6.2/countUp.min.js"></script>
+
+  <!-- tsParticles -->
+  <script src="https://cdn.jsdelivr.net/npm/tsparticles@2.11.1/tsparticles.bundle.min.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- App JS (blockchain logic) -->
+  <script src="app.js" defer></script>
+
+  <style>
+    body {
+      background: linear-gradient(-45deg, #0f0f0f, #1a1a1a, #111111, #222222);
+      background-size: 400% 400%;
+      animation: gradientBG 20s ease infinite;
+    }
+    @keyframes gradientBG {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    #tsparticles {
+      position: fixed; top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: -1;
+    }
+    .delta-up { color: #34d399; }
+    .delta-down { color: #fb7185; }
+  </style>
+</head>
+<body class="text-gray-100 min-h-screen flex flex-col items-center p-4 relative">
+
+  <div id="tsparticles"></div>
+
+  <!-- HEADER -->
+  <header class="w-full max-w-6xl mb-6 flex items-center justify-between 
+       bg-gray-900/60 backdrop-blur-md rounded-xl px-6 py-4 shadow-xl border border-gray-800">
+
+    <!-- Izquierda: Logo + Navegación -->
+    <div class="flex items-center gap-8">
+      <!-- Logo -->
+      <div class="flex items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" 
+             viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" 
+             class="w-9 h-9 text-cyan-400">
+          <path stroke-linecap="round" stroke-linejoin="round" 
+                d="M12 6v12m6-6H6" />
+        </svg>
+        <span class="font-extrabold text-xl tracking-wide">Blockbank</span>
+      </div>
+
+      <!-- Navegación -->
+      <nav class="hidden md:flex gap-6 text-sm font-medium">
+        <a href="#dashboard" class="hover:text-cyan-400 transition-colors">Dashboard</a>
+        <a href="#staking" class="hover:text-green-400 transition-colors">Staking</a>
+        <a href="#colateral" class="hover:text-purple-400 transition-colors">Colateral</a>
+        <a href="#prestamos" class="hover:text-red-400 transition-colors">Préstamos</a>
+      </nav>
+    </div>
+
+    <!-- Centro: título animado -->
+    <h1 class="hidden md:block text-2xl font-extrabold tracking-tight 
+               bg-gradient-to-r from-green-400 via-cyan-400 to-blue-500 
+               bg-clip-text text-transparent animate-pulse">
+      Bienvenido a Blockbank
+    </h1>
+
+    <!-- Derecha: Conectar Wallet -->
+    <div class="flex items-center gap-4">
+      <button id="connectBtn" 
+        class="bg-gradient-to-r from-green-400 via-emerald-500 to-teal-500 
+               px-5 py-2 rounded-xl font-semibold shadow-lg 
+               hover:shadow-green-400/40 hover:scale-105 
+               transition-all duration-300 flex items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" 
+             viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" 
+             class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" 
+                d="M21 12.75V6.75A2.25 2.25 0 0018.75 4.5H5.25A2.25 2.25 0 003 6.75v10.5A2.25 2.25 0 005.25 19.5h13.5A2.25 2.25 0 0021 17.25v-6.75zM21 12.75h-6.75a2.25 2.25 0 00-2.25 2.25v0a2.25 2.25 0 002.25 2.25H21M15.75 12a.75.75 0 110-1.5.75.75 0 010 1.5z" />
+        </svg>
+        <span>Conectar</span>
+      </button>
+      <div class="flex flex-col text-xs text-gray-400">
+        <span id="addr" class="font-mono truncate max-w-[140px]">No conectado</span>
+        <span id="network" class="text-gray-500">-</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="status" class="mb-2 text-gray-300">Estado: pendiente...</div>
+
+  <!-- MAIN -->
+  <main class="w-full max-w-6xl grid grid-cols-1 md:grid-cols-3 gap-6 mt-4">
+
+    <!-- DASHBOARD (col 1) -->
+    <section class="col-span-1 bg-gray-900/80 backdrop-blur p-4 rounded-xl shadow-lg space-y-4">
+      <div class="flex items-start justify-between">
+        <h2 class="text-2xl font-semibold">Dashboard</h2>
+        <div class="flex items-center gap-2">
+          <button id="refreshBtn" class="text-sm bg-gray-800/60 px-3 py-1 rounded hover:bg-gray-800 transition">
+            Refrescar
+          </button>
+        </div>
+      </div>
+
+      <!-- MINI KPI CARDS -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-gray-800/70 rounded-xl p-3 shadow flex flex-col">
+          <div class="flex items-center justify-between">
+            <div class="text-xs text-gray-400">Saldo</div>
+            <div class="text-sm text-gray-400">STK</div>
+          </div>
+          <div class="mt-2 flex items-center gap-2">
+            <div id="miniStk" class="text-lg font-bold text-green-400">0</div>
+            <div id="miniStkDelta" class="text-sm text-gray-400">—</div>
+          </div>
+        </div>
+
+        <div class="bg-gray-800/70 rounded-xl p-3 shadow flex flex-col">
+          <div class="flex items-center justify-between">
+            <div class="text-xs text-gray-400">Stake</div>
+            <div class="text-sm text-gray-400">STK</div>
+          </div>
+          <div class="mt-2 flex items-center gap-2">
+            <div id="miniStaked" class="text-lg font-bold text-green-300">0</div>
+            <div id="miniStakedDelta" class="text-sm text-gray-400">—</div>
+          </div>
+        </div>
+
+        <div class="bg-gray-800/70 rounded-xl p-3 shadow flex flex-col">
+          <div class="flex items-center justify-between">
+            <div class="text-xs text-gray-400">Recompensas</div>
+            <div class="text-sm text-gray-400">STK</div>
+          </div>
+          <div class="mt-2 flex items-center gap-2">
+            <div id="miniRewards" class="text-lg font-bold text-yellow-400">0</div>
+            <div id="miniRewardsDelta" class="text-sm text-gray-400">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI LIST -->
+      <div class="space-y-3 mt-3">
+        <div class="bg-gray-800/70 rounded-xl p-3 shadow flex flex-col gap-1">
+          <div class="text-sm text-gray-400">Saldo Total</div>
+          <div id="stkBalance" class="text-2xl font-bold text-green-400">0</div>
+        </div>
+
+        <div class="bg-gray-800/70 rounded-xl p-3 shadow flex flex-col gap-1">
+          <div class="flex items-center justify-between text-sm text-gray-400">
+            <span>Tokens Stakeados</span>
+            <span id="stakedAmountLabel" class="text-xs text-gray-300">—</span>
+          </div>
+          <div class="mt-1 flex items-center justify-between">
+            <div id="stakedAmount" class="text-2xl font-bold text-green-300">0</div>
+            <div class="w-2/5 text-right text-xs text-gray-400"><span id="stakedPct">0</span>% </div>
+          </div>
+          <div class="w-full bg-gray-700 rounded h-3 mt-2">
+            <div id="stakeProgress" class="bg-green-500 h-3 rounded transition-all duration-500" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div class="bg-gray-800/70 rounded-xl p-3 shadow flex flex-col gap-1">
+          <div class="flex items-center justify-between text-sm text-gray-400">
+            <span>Recompensas</span>
+            <span id="rewardsLabel" class="text-xs text-gray-300">—</span>
+          </div>
+          <div class="mt-1 flex items-center justify-between">
+            <div id="rewards" class="text-2xl font-bold text-yellow-400">0</div>
+            <div class="w-2/5 text-right text-xs text-gray-400"><span id="rewardsPct">0</span>%</div>
+          </div>
+          <div class="w-full bg-gray-700 rounded h-3 mt-2">
+            <div id="rewardsProgress" class="bg-yellow-500 h-3 rounded transition-all duration-500" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div class="bg-gray-800/70 rounded-xl p-3 shadow flex flex-col gap-1">
+          <div class="flex items-center justify-between text-sm text-gray-400">
+            <span>Colateral</span>
+            <span id="collateralLabel" class="text-xs text-gray-300">—</span>
+          </div>
+          <div class="mt-1 flex items-center justify-between">
+            <div id="collateral" class="text-2xl font-bold text-purple-400">0</div>
+            <div class="w-2/5 text-right text-xs text-gray-400"><span id="collateralPct">0</span>%</div>
+          </div>
+          <div class="w-full bg-gray-700 rounded h-3 mt-2">
+            <div id="collateralProgress" class="bg-purple-500 h-3 rounded transition-all duration-500" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Portfolio radial + health -->
+      <div class="mt-2 grid grid-cols-1 gap-3">
+        <div class="bg-gray-800/70 rounded-xl p-3 shadow flex items-center gap-3">
+          <div class="w-1/2">
+            <canvas id="portfolioChart"></canvas>
+          </div>
+          <div class="w-1/2 space-y-2">
+            <div class="text-sm text-gray-400">Utilización del Colateral</div>
+            <div class="w-full bg-gray-700 rounded h-4">
+              <div id="healthBar" class="h-4 rounded transition-all duration-500" style="width:0%; background: linear-gradient(90deg,#34d399,#10b981)"></div>
+            </div>
+            <div class="flex items-center justify-between text-sm text-gray-400 mt-1">
+              <div>Health factor:</div>
+              <div id="healthLabel" class="font-semibold">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FORMS (col 2-3) -->
+    <section class="col-span-2 flex flex-col gap-6">
+
+      <!-- Staking card -->
+      <section class="bg-gray-900/80 backdrop-blur p-6 rounded-xl shadow-lg hover:shadow-2xl transition-shadow">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-xl font-semibold flex items-center gap-2">Staking
+            <span title="Stakea tus tokens para recibir recompensas." class="text-gray-400 text-sm cursor-help">i</span>
+          </h2>
+          <span class="text-xs px-2 py-1 rounded-full bg-green-600/30 text-green-400">Activo</span>
+        </div>
+        <form id="stakeForm" class="flex flex-col sm:flex-row gap-3 items-center">
+          <div class="relative flex-1 w-full">
+            <input type="number" id="stakeAmount" placeholder="Ej: 100 STK" 
+              class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-green-400 focus:outline-none pr-12">
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-green-400 font-semibold">STK</span>
+          </div>
+          <button type="submit" 
+            class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 hover:shadow-lg transform hover:scale-105 transition-all">
+            Stake
+          </button>
+          <button id="withdrawBtn" 
+            class="mt-2 sm:mt-0 bg-yellow-600 text-white px-4 py-2 rounded-lg hover:bg-yellow-700 hover:shadow-lg transform hover:scale-105 transition-all">
+            Retirar Stake + Recompensas
+          </button>
+        </form>
+      </section>
+
+      <!-- Loans & Collateral combined card -->
+      <section class="bg-gray-900/80 backdrop-blur p-6 rounded-xl shadow-lg hover:shadow-2xl transition-shadow">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Collateral -->
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-lg font-semibold">Colateral
+                <span title="Deposita tokens como colateral para poder solicitar préstamos." class="text-gray-400 text-sm cursor-help">i</span>
+              </h3>
+              <span class="text-xs px-2 py-1 rounded-full bg-purple-600/30 text-purple-400">Seguro</span>
+            </div>
+            <form id="depositCollateralForm" class="flex gap-3 items-center">
+              <div class="relative flex-1">
+                <input type="number" id="collateralAmount" placeholder="Ej: 50 STK" 
+                  class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-purple-400 focus:outline-none pr-12">
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-purple-400 font-semibold">STK</span>
+              </div>
+              <button type="submit" class="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 hover:shadow-lg transform hover:scale-105 transition-all">
+                Depositar
+              </button>
+            </form>
+          </div>
+
+          <!-- Loans -->
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-lg font-semibold">Préstamos
+                <span title="Solicita y devuelve préstamos basados en tu colateral." class="text-gray-400 text-sm cursor-help">i</span>
+              </h3>
+              <span class="text-xs px-2 py-1 rounded-full bg-red-600/30 text-red-400">Crédito</span>
+            </div>
+
+            <form id="requestLoanForm" class="flex gap-3 items-center mb-3">
+              <div class="relative flex-1">
+                <input type="number" id="loanAmount" placeholder="Ej: 200 STK" 
+                  class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-red-400 focus:outline-none pr-12">
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-red-400 font-semibold">STK</span>
+              </div>
+              <button type="submit" class="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 hover:shadow-lg transform hover:scale-105 transition-all">
+                Solicitar
+              </button>
+            </form>
+
+            <form id="repayLoanForm" class="flex gap-3 items-center">
+              <div class="relative flex-1">
+                <input type="number" id="repayAmount" placeholder="Ej: 150 STK" 
+                  class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-400 focus:outline-none pr-12">
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-blue-400 font-semibold">STK</span>
+              </div>
+              <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 hover:shadow-lg transform hover:scale-105 transition-all">
+                Devolver
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    // Inicializa partículas
+    tsParticles.load("tsparticles", {
+      fpsLimit: 60,
+      particles: { number: { value: 40, density: { enable: true, area: 800 } }, color: { value: "#ffffff" }, shape: { type: "circle" }, opacity: { value: 0.12 }, size: { value: 3 }, move: { enable: true, speed: 0.6, random: true, outModes: "out" } },
+      interactivity: { events: { onHover: { enable: true, mode: "repulse" } } },
+      detectRetina: true
+    });
+
+    // UTIL: animación CountUp
+    function animateValue(id, value) {
+      const el = document.getElementById(id);
+      if(!el) return;
+      const num = Number(parseFloat(value) || 0);
+      const countUp = new CountUp(id, num, { duration: 0.9, decimalPlaces: 4, separator: ',' });
+      if (!countUp.error) countUp.start();
+      else el.textContent = String(num);
+    }
+
+    // Charts: portfolio, ltv, history
+    const portfolioCtx = document.getElementById("portfolioChart").getContext("2d");
+    const portfolioChart = new Chart(portfolioCtx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Stake','Colateral','Disponible'],
+        datasets: [{ data: [0,0,1], backgroundColor: ['#10b981','#8b5cf6','#374151'], borderWidth: 0 }]
+      },
+      options: { plugins: { legend: { position: 'bottom', labels: { color: '#fff' } } , tooltip: { backgroundColor: 'rgba(0,0,0,0.7)', titleColor:'#fff', bodyColor:'#fff' } } }
+    });
+
+    const ltvCtx = document.getElementById("ltvChart").getContext("2d");
+    const ltvChart = new Chart(ltvCtx, {
+      type: 'doughnut',
+      data: { labels: ['LTV','Disponible'], datasets: [{ data: [50,50], backgroundColor: ['#3b82f6','#1f2937'], borderWidth: 0 }] },
+      options: { cutout: '70%', plugins: { legend: { display: false } } }
+    });
+
+    const historyCtx = document.getElementById("historyChart").getContext("2d");
+    const historyChart = new Chart(historyCtx, {
+      type: 'line',
+      data: { labels: [], datasets: [
+        { label: 'Stake', data: [], borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.12)', tension: 0.3, pointRadius: 2 },
+        { label: 'Recompensas', data: [], borderColor: '#facc15', backgroundColor: 'rgba(250,204,21,0.12)', tension: 0.3, pointRadius: 2 }
+      ] },
+      options: {
+        plugins: { legend: { labels: { color: '#fff' } }, tooltip: { backgroundColor: 'rgba(0,0,0,0.7)', titleColor: '#fff', bodyColor: '#fff' } },
+        scales: { x: { ticks: { color: '#fff' }, grid: { color: '#444' } }, y: { ticks: { color: '#fff' }, grid: { color: '#444' } } },
+        responsive: true
+      }
+    });
+
+    // Prev metrics for deltas
+    window._prevMetrics = { stkBalance: 0, stakedAmount: 0, rewards: 0, loanDebt: 0, collateral: 0, maxLoan: 1 };
+
+    // Safe original refreshDashboard (app.js might define it)
+    const _originalRefresh = (typeof window.refreshDashboard === 'function') ? window.refreshDashboard : (async ()=>{});
+
+    // Extended refresh
+    window.refreshDashboard = async function() {
+      try {
+        // call original (if defined)
+        await _originalRefresh();
+
+        // read values from elements (app.js should update these)
+        const getNum = id => parseFloat(document.getElementById(id)?.textContent || "0") || 0;
+
+        const stkBalance = getNum('stkBalance');
+        const stakedAmount = getNum('stakedAmount');
+        const rewards = getNum('rewards');
+        const loanDebt = getNum('loanDebt');
+        const collateral = getNum('collateral');
+        const maxLoan = getNum('maxLoan') || 1;
+
+        // animate main KPIs & minis
+        animateValue('stkBalance', stkBalance);
+        animateValue('stakedAmount', stakedAmount);
+        animateValue('rewards', rewards);
+        animateValue('miniStk', stkBalance);
+        animateValue('miniStaked', stakedAmount);
+        animateValue('miniRewards', rewards);
+
+        // compute deltas and show small arrows
+        function showDelta(idEl, prev, cur) {
+          const el = document.getElementById(idEl);
+          if(!el) return;
+          const diff = cur - prev;
+          if(Math.abs(diff) < 0.0001) { el.innerHTML = '—'; return; }
+          const pct = prev === 0 ? (diff>0? '+∞': '-∞') : ((diff/prev)*100).toFixed(1) + '%';
+          if(diff > 0) el.innerHTML = `<span class="delta-up">▲ ${pct}</span>`;
+          else el.innerHTML = `<span class="delta-down">▼ ${pct.replace('-','')}</span>`;
+        }
+        showDelta('miniStkDelta', window._prevMetrics.stkBalance, stkBalance);
+        showDelta('miniStakedDelta', window._prevMetrics.stakedAmount, stakedAmount);
+        showDelta('miniRewardsDelta', window._prevMetrics.rewards, rewards);
+        document.getElementById('miniStkDelta').title = `Ant: ${window._prevMetrics.stkBalance}`;
+        document.getElementById('miniStakedDelta').title = `Ant: ${window._prevMetrics.stakedAmount}`;
+        document.getElementById('miniRewardsDelta').title = `Ant: ${window._prevMetrics.rewards}`;
+
+        // update progress widths and percentages (relative to maxLoan for visualization)
+        const pct = v => Math.round((v / (maxLoan||1)) * 100);
+        document.getElementById("stakeProgress").style.width = Math.min(100, pct(stakedAmount)) + "%";
+        document.getElementById("rewardsProgress").style.width = Math.min(100, pct(rewards)) + "%";
+        document.getElementById("collateralProgress").style.width = Math.min(100, pct(collateral)) + "%";
+        document.getElementById("stakedPct").textContent = pct(stakedAmount);
+        document.getElementById("rewardsPct").textContent = pct(rewards);
+        document.getElementById("collateralPct").textContent = pct(collateral);
+
+        // portfolio chart: Stake, Collateral, Disponible (approx)
+        const available = Math.max(0, stkBalance - stakedAmount - collateral);
+        portfolioChart.data.datasets[0].data = [stakedAmount, collateral, available || 0];
+        portfolioChart.update();
+
+        // ltv chart: if there is LTV input in DOM use it; otherwise compute approximate LTV = loanDebt/maxLoan*100
+        const dynamicLTV = (() => {
+          const pure = (maxLoan>0) ? Math.round((loanDebt / maxLoan) * 100) : 0;
+          return Math.min(100, Math.max(0, pure));
+        })();
+        ltvChart.data.datasets[0].data = [dynamicLTV, 100 - dynamicLTV];
+        ltvChart.update();
+
+        // health bar: use loanDebt / maxLoan as utilization (lower is healthier)
+        const util = (maxLoan>0) ? (loanDebt / maxLoan) : 0; // 0..inf
+        const utilPct = Math.min(100, Math.round(util * 100));
+        const healthBar = document.getElementById('healthBar');
+        const healthLabel = document.getElementById('healthLabel');
+        // decide color
+        if(util < 0.5) {
+          healthBar.style.background = 'linear-gradient(90deg,#34d399,#10b981)'; // green
+          healthLabel.textContent = `Bajo (${utilPct}%)`;
+        } else if(util < 0.8) {
+          healthBar.style.background = 'linear-gradient(90deg,#f59e0b,#f97316)'; // amber
+          healthLabel.textContent = `Medio (${utilPct}%)`;
+        } else {
+          healthBar.style.background = 'linear-gradient(90deg,#fb7185,#ef4444)'; // red
+          healthLabel.textContent = `Alto (${utilPct}%)`;
+        }
+        healthBar.style.width = Math.min(100, utilPct) + '%';
+
+        // history chart add point
+        const ts = new Date().toLocaleTimeString();
+        historyChart.data.labels.push(ts);
+        historyChart.data.datasets[0].data.push(stakedAmount);
+        historyChart.data.datasets[1].data.push(rewards);
+        if(historyChart.data.labels.length > 30) {
+          historyChart.data.labels.shift();
+          historyChart.data.datasets.forEach(ds => ds.data.shift());
+        }
+        historyChart.update();
+
+        // update labels & small text
+        document.getElementById('stakedAmountLabel').textContent = `Max préstamo: ${maxLoan.toFixed(4)}`;
+        document.getElementById('rewardsLabel').textContent = `—`;
+        document.getElementById('collateralLabel').textContent = `—`;
+
+        // store prev metrics
+        window._prevMetrics = { stkBalance, stakedAmount, rewards, loanDebt, collateral, maxLoan };
+
+      } catch (err) {
+        console.error('refreshDashboard error:', err);
+        // keep going — show error in status
+        document.getElementById('status').textContent = 'Error actualizando dashboard: ' + (err.message || err);
+      }
+    };
+
+    // wire refresh button to refreshDashboard
+    document.getElementById('refreshBtn').addEventListener('click', async () => {
+      document.getElementById('status').textContent = 'Actualizando...';
+      await window.refreshDashboard();
+      document.getElementById('status').textContent = 'Dashboard actualizado';
+    });
+
+    // small helper: when forms submit, briefly highlight card
+    document.querySelectorAll('form').forEach(form => {
+      form.addEventListener('submit', (e) => {
+        // let app.js handle prevention/tx; just animate
+        const sec = form.closest('section') || form;
+        sec.classList.add('animate-pulse');
+        setTimeout(() => sec.classList.remove('animate-pulse'), 600);
+      });
+    });
+
+    // try an initial refresh after a short delay so app.js can initialize contracts
+    window.addEventListener('load', () => {
+      setTimeout(() => { if(typeof window.refreshDashboard === 'function') window.refreshDashboard(); }, 1200);
+    });
+  </script>
+</body>
+</html>
